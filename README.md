@@ -59,6 +59,59 @@ The contract test checks that the sandbox implements every operation in the spec
 
 Sandbox test credentials: keys `sk_test_*` (all operations) and `pk_test_*` (list leaderboards, entries, list achievements); payment tokens `tok_test_success` and `tok_test_declined`.
 
+## Docs CLI (`arena-docs`)
+
+A small TypeScript CLI for the [Arena docs site](https://github.com/sabuj000/arena-docs). It has no runtime dependencies: Node 22 runs the TypeScript directly.
+
+**Why:** reference pages written by hand fall behind the spec, and broken links and inconsistent terms are easy to miss in review. The CLI builds reference pages from the spec and gives CI one command that fails when something is wrong.
+
+### Install
+
+Clone this repository and `arena-docs` side by side. You need Node 22.6 or later.
+
+```
+git clone https://github.com/sabuj000/arena-game
+git clone https://github.com/sabuj000/arena-docs
+cd arena-game
+npm install
+npm link        # optional: puts `arena-docs` on your PATH (macOS and Linux)
+```
+
+Without `npm link`, use `npm run arena-docs -- <command>`.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `arena-docs generate` | Writes one reference page per operation to `app/docs/api/reference/` and lists them in `lib/nav.ts` |
+| `arena-docs new <type> <slug>` | Scaffolds a `guide`, `how-to` or `release-note` and adds it to the navigation |
+| `arena-docs validate` | Checks metadata, internal links, terminology and spec sync |
+| `arena-docs preview` | Starts the docs site locally (run `npm install` in `arena-docs` first) |
+
+### Examples
+
+```
+arena-docs generate --docs ../arena-docs
+arena-docs new how-to refund-a-purchase
+arena-docs validate
+arena-docs preview --port 3001
+```
+
+`--docs` defaults to `$ARENA_DOCS_DIR`, then `../arena-docs`. `--spec` and `--terms` override the spec and the [terminology file](cli/terms.json). With `npm run`, relative paths start from this repository.
+
+Exit codes: `0` passed, `1` validation errors, `2` the command could not run.
+
+### Rules worth knowing
+
+- Page front matter is the site's `export const metadata` block: `title`, `description` and `last_reviewed`.
+- A missing `last_reviewed` is an error on pages the CLI created, and a warning on older pages.
+- In a generated page, only text between the `hand-written` markers survives regeneration. Keep `##` headings in the `notes` section, not in `intro`, or the docs site's spec check misreads the page.
+- `generate` sets `last_reviewed` to today when a page's generated content changes.
+- `generate` never deletes a page. It reports pages whose operation left the spec.
+- The spec has no parameter descriptions, so generated pages state only types, limits and error statuses.
+
+A tour of the code is in [cli/WALKTHROUGH.md](cli/WALKTHROUGH.md).
+
 ## Browser console
 
 `node scripts/build-playground.mjs <dir>` turns the sandbox into plain JavaScript and lists the spec's operations, for a static page that sends requests to the sandbox. Re-run it after any sandbox or spec change. The page lives in sabuj000/Portfolio (`arena-api.html`).
