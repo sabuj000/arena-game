@@ -1,0 +1,27 @@
+{
+  "source": "Based on docs-toolkit/shared/terminology.md and project-profile.md in arena-docs",
+  "errors": [
+    { "avoid": "leader boards?", "use": "leaderboard" },
+    { "avoid": "scoreboards?", "use": "leaderboard" },
+    { "avoid": "web hooks?", "use": "webhook" },
+    { "avoid": "ArenaAPI", "use": "Arena API", "caseSensitive": true },
+    { "avoid": "Arena-API", "use": "Arena API", "caseSensitive": true },
+    { "avoid": "ARENA", "use": "Arena", "caseSensitive": true },
+    { "avoid": "idempotent keys?", "use": "idempotency key" },
+    { "avoid": "seamless(ly)?", "use": "plain wording" },
+    { "avoid": "powerful", "use": "plain wording" },
+    { "avoid": "robust", "use": "plain wording" },
+    { "avoid": "leverag(e|es|ed|ing)", "use": "use" },
+    { "avoid": "easily", "use": "plain wording" }
+  ],
+  "warnings": [
+    { "avoid": "users?", "use": "player, when you mean the player resource" },
+    { "avoid": "gamers?", "use": "player" },
+    { "avoid": "products?", "use": "item, when you mean the item resource" },
+    { "avoid": "SKUs?", "use": "item" },
+    { "avoid": "staging", "use": "sandbox" },
+    { "avoid": "test environments?", "use": "sandbox" },
+    { "avoid": "callback URLs?", "use": "webhook" },
+    { "avoid": "request IDs?", "use": "idempotency key, when you mean the Idempotency-Key header" }
+  ]
+}
