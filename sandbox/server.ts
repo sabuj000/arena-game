@@ -308,6 +308,7 @@ route('POST', '/leaderboards/{leaderboard_id}/scores', ({ state, env, params, bo
   const player = getPlayer(state, reqString(body, 'player_id'))
   if (player.status === 'suspended') invalid('player_suspended', 'The player is suspended.', 'player_id')
   const score = body.score
+  if (score === undefined || score === null) fail(400, 'invalid_request_error', 'missing_parameter', 'score is required.', 'score')
   if (typeof score !== 'number' || !Number.isInteger(score) || score < 0) invalid('invalid_score', 'The score must be an integer of 0 or more.', 'score')
   const value = score as number
   const rows = (state.scores[board.id] = state.scores[board.id] ?? {})

@@ -234,6 +234,52 @@ for (const { key, op } of specOps) {
   }
 }
 
+// The shared errors in x-validation-errors. Any endpoint can return them, so each one is checked on a few.
+const validation: Record<string, Array<[label: string, param: string, run: Scenario]>> = {
+  missing_parameter: [
+    ['a grant without quantity', 'quantity', (s) => s.call('POST', `/players/${s.player()}/inventory/grants`, { item_id: 'itm_coin' })],
+    ['a score submission without score', 'score', (s) => s.call('POST', '/leaderboards/weekly/scores', { player_id: s.player() })],
+    ['a player without display_name', 'display_name', (s) => s.call('POST', '/players', {})],
+  ],
+  invalid_parameter: [
+    ['a grant above 1000', 'quantity', (s) => s.call('POST', `/players/${s.player()}/inventory/grants`, { item_id: 'itm_coin', quantity: 1001 })],
+    ['a grant of 0', 'quantity', (s) => s.call('POST', `/players/${s.player()}/inventory/grants`, { item_id: 'itm_coin', quantity: 0 })],
+    ['a purchase above 100', 'quantity', (s) => s.call('POST', '/purchases', { player_id: s.player(), item_id: 'itm_gold_pack', quantity: 101, payment_token: 'tok_test_success' })],
+    ['a page limit above 100', 'limit', (s) => s.call('GET', '/players', undefined, { limit: '101' })],
+    ['an unknown match mode', 'mode', (s) => s.call('POST', '/matches', { mode: 'friendly', max_players: 2 })],
+  ],
+  invalid_cursor: [['a cursor that Arena did not create', 'cursor', (s) => s.call('GET', '/players', undefined, { cursor: 'nope' })]],
+}
+
+for (const { code, status } of spec['x-validation-errors'] as Array<{ code: string; status: number }>) {
+  // A body that is not JSON never reaches the router, so this one goes through fetch.
+  if (code === 'invalid_json') {
+    test(`${code} returns ${status}`, async () => {
+      const response = await scene().w.sandbox.fetch('https://api.arena.example/v1/players', { method: 'POST', headers: { Authorization: 'Bearer sk_test_contract' }, body: '{' })
+      assert.equal(response.status, status)
+      assert.equal(((await response.json()) as any).error.code, code)
+    })
+    continue
+  }
+  test(`${code} has a scenario`, () => assert.ok(validation[code]?.length, `no scenario for ${code}`))
+  for (const [label, param, run] of validation[code] ?? []) {
+    test(`${code}: ${label} returns ${status}`, () => {
+      const response = run(scene())
+      assert.equal(response.status, status, JSON.stringify(response.body))
+      assert.equal((response.body as any).error.code, code)
+      assert.equal((response.body as any).error.param, param)
+    })
+  }
+}
+
+test('a rejected grant changes nothing', () => {
+  const s = scene()
+  const p = s.player()
+  s.call('POST', `/players/${p}/inventory/grants`, { item_id: 'itm_coin', quantity: 1001 })
+  s.call('POST', `/players/${p}/inventory/grants`, { item_id: 'itm_arena_skin', quantity: 2 })
+  assert.deepEqual(s.b(s.call('GET', `/players/${p}/inventory`)).data, [])
+})
+
 test('POST /matches/{match_id}/end: players can share a placement, and results come back in placement order', () => {
   const s = scene()
   const m = s.active()
