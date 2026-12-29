@@ -1,5 +1,5 @@
 {
-  "about": "Requests a user might give an AI agent connected to the Arena MCP server. expect = the first tool a careful agent should call, and the arguments that must be right. Arguments not listed are not scored. also = other first steps that are just as correct (for example, checking leaderboard IDs before using one).",
+  "about": "Requests a user might give an AI agent connected to the Arena MCP server. expect = the first tool a careful agent should call, and the arguments that must be right. Arguments not listed are not scored. Checking leaderboard IDs first (list_leaderboards) counts as right for any task whose tool takes a leaderboard_id; that rule is in run.ts. also = other first steps that are just as correct for one task.",
   "tasks": [
     {
       "id": "t01",
@@ -20,13 +20,7 @@
           "leaderboard_id": "memory_weekly",
           "limit": 5
         }
-      },
-      "also": [
-        {
-          "tool": "list_leaderboards",
-          "args": {}
-        }
-      ]
+      }
     },
     {
       "id": "t03",
@@ -47,7 +41,13 @@
         "args": {
           "display_name": "NovaKnight"
         }
-      }
+      },
+      "also": [
+        {
+          "tool": "list_leaderboards",
+          "args": {}
+        }
+      ]
     },
     {
       "id": "t05",
@@ -169,13 +169,7 @@
           "player_id": "plr_1008",
           "leaderboard_id": "connect4_weekly"
         }
-      },
-      "also": [
-        {
-          "tool": "list_leaderboards",
-          "args": {}
-        }
-      ]
+      }
     }
   ]
 }

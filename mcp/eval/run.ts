@@ -1,29 +1,36 @@
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
-import { TOOLS } from '../tools.ts'
+import { inputFor, TOOLS } from '../tools.ts'
 import type { DescriptionSet } from '../tools.ts'
 
 // Does a better tool description make an agent pick the right tool?
 //
 // For each task in tasks.json, the model sees the Arena tools and the user's request, and must call one tool.
-// We run every task with both description sets (terse = spec summary, documented = written for agents)
-// and score the first tool call: right tool, and right values for the arguments that matter.
+// We run every task with both description sets (terse = spec summary and bare inputs, documented = written
+// for agents) and score the first tool call: right tool, and right values for the arguments that matter.
+//
+// Scoring rule, the same for both sets: looking up a valid ID before using it is a correct first step.
+// So list_leaderboards counts as right for any task whose tool takes a leaderboard_id.
+//
+// Runs use temperature 0.7, so repeated runs show how consistent the model is, not one fixed answer.
 //
 // Needs GROQ_API_KEY (free plan) or any OpenAI-compatible endpoint:
-//   EVAL_BASE_URL (default https://api.groq.com/openai/v1), EVAL_MODEL (default openai/gpt-oss-20b), EVAL_RUNS (default 3).
+//   EVAL_BASE_URL (default https://api.groq.com/openai/v1), EVAL_MODEL (default openai/gpt-oss-20b),
+//   EVAL_RUNS (default 5), EVAL_TEMPERATURE (default 0.7).
 
 type Expect = { tool: string; args: Record<string, unknown> }
 type Task = { id: string; ask: string; expect: Expect; also?: Expect[] }
 type Call = { tool: string | null; args: Record<string, unknown> }
-type Row = { task: string; set: DescriptionSet; run: number; called: Call; toolRight: boolean; argsRight: boolean }
+type Row = { task: string; set: DescriptionSet; run: number; called: Call; toolRight: boolean; argsRight: boolean; lookedUpFirst: boolean }
 
 const tasks: Task[] = JSON.parse(readFileSync(new URL('./tasks.json', import.meta.url), 'utf8')).tasks
 const settings = {
   key: process.env.GROQ_API_KEY?.trim() ?? '',
   url: process.env.EVAL_BASE_URL?.trim() || 'https://api.groq.com/openai/v1',
   model: process.env.EVAL_MODEL?.trim() || 'openai/gpt-oss-20b',
-  runs: Number(process.env.EVAL_RUNS ?? 3),
+  runs: Number(process.env.EVAL_RUNS ?? 5),
+  temperature: Number(process.env.EVAL_TEMPERATURE ?? 0.7),
 }
 
 const SYSTEM =
@@ -32,7 +39,7 @@ const SYSTEM =
 
 function toolsFor(set: DescriptionSet) {
   return TOOLS.map((t) => {
-    const { $schema, ...parameters } = z.toJSONSchema(z.object(t.input)) as Record<string, unknown>
+    const { $schema, ...parameters } = z.toJSONSchema(z.object(inputFor(t, set))) as Record<string, unknown>
     return { type: 'function', function: { name: t.name, description: set === 'documented' ? t.documented : t.terse, parameters } }
   })
 }
@@ -46,7 +53,7 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
       headers: { Authorization: `Bearer ${settings.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: settings.model,
-        temperature: 0,
+        temperature: settings.temperature,
         tool_choice: 'required',
         tools: toolsFor(set),
         messages: [
@@ -77,11 +84,17 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
 
 const same = (a: unknown, b: unknown) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
 
-export function score(task: Task, called: Call): { toolRight: boolean; argsRight: boolean } {
+const takesLeaderboard = (tool: string) => 'leaderboard_id' in (TOOLS.find((t) => t.name === tool)?.input ?? {})
+
+export function score(task: Task, called: Call): { toolRight: boolean; argsRight: boolean; lookedUpFirst: boolean } {
+  // Rule for both sets: checking leaderboard IDs before using one is a correct first step.
+  if (called.tool === 'list_leaderboards' && task.expect.tool !== 'list_leaderboards' && takesLeaderboard(task.expect.tool)) {
+    return { toolRight: true, argsRight: true, lookedUpFirst: true }
+  }
   const options = [task.expect, ...(task.also ?? [])]
   const hit = options.find((o) => o.tool === called.tool)
-  if (!hit) return { toolRight: false, argsRight: false }
-  return { toolRight: true, argsRight: Object.entries(hit.args).every(([k, v]) => same(called.args[k], v)) }
+  if (!hit) return { toolRight: false, argsRight: false, lookedUpFirst: false }
+  return { toolRight: true, argsRight: Object.entries(hit.args).every(([k, v]) => same(called.args[k], v)), lookedUpFirst: false }
 }
 
 async function main() {
@@ -96,7 +109,7 @@ async function main() {
         const called = await ask(task, set)
         rows.push({ task: task.id, set, run, called, ...score(task, called) })
         process.stdout.write('.')
-        await sleep(400) // stay inside free-plan request limits
+        await sleep(1500) // stay inside free-plan request limits
       }
     }
   }
@@ -110,18 +123,25 @@ async function main() {
       calls: mine.length,
       rightTool: pct(mine.filter((r) => r.toolRight).length),
       rightToolAndArgs: pct(mine.filter((r) => r.toolRight && r.argsRight).length),
+      lookedUpIdFirst: pct(mine.filter((r) => r.lookedUpFirst).length),
     }
   })
   console.table(summary)
   for (const set of ['terse', 'documented'] as DescriptionSet[]) {
     const misses = rows.filter((r) => r.set === set && !(r.toolRight && r.argsRight))
-    if (misses.length) console.log(`${set} misses:`, misses.map((m) => `${m.task}→${m.called.tool ?? 'none'}`).join(', '))
+    const counts = new Map<string, number>()
+    for (const m of misses) {
+      const wrongArgs = m.toolRight ? ` ${JSON.stringify(m.called.args)}` : ''
+      const key = `${m.task}→${m.called.tool ?? 'none'}${wrongArgs}`
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    if (counts.size) console.log(`${set} misses (of ${settings.runs} runs):`, [...counts].map(([k, n]) => `${k} ×${n}`).join(', '))
   }
 
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
   mkdirSync(new URL('./runs/', import.meta.url), { recursive: true })
   const file = new URL(`./runs/${stamp}.json`, import.meta.url)
-  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, summary, rows }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, summary, rows }, null, 2) + '\n')
   console.log(`Saved ${file.pathname}`)
 }
 

@@ -6,7 +6,7 @@ It shows three things an API team has to get right before letting agents in:
 
 1. **The key is checked before MCP sees the request.** With no valid key, the HTTP server answers 401 and no tool can even be listed. Route-level auth on an API does not protect its MCP tools on its own; the FastAPI MCP docs warn about the same gap.
 2. **The key comes from the connection, never from the agent.** No tool takes a key or token as an argument, so a model cannot be talked into using a different one. `tests/mcp.test.ts` checks both.
-3. **Tool descriptions are documentation for agents.** Each tool has two descriptions: `terse` (the spec summary, what an auto-generated server ships) and `documented` (when to use it, what it returns, ID formats, key type, errors, what not to use it for). `npm run eval:mcp` measures how often an agent picks the right tool with each.
+3. **Tool descriptions are documentation for agents.** Each tool comes in two description sets: `terse` (the spec summary and bare inputs, what a server auto-generated from the spec ships) and `documented` (when to use it, what it returns, ID formats, key type, errors, what not to use it for, and a hint per input). `npm run eval:mcp` measures how often an agent picks the right tool with each.
 
 ## Tools
 
@@ -74,12 +74,13 @@ Then ask, for example: "Who is winning the weekly leaderboard?" or "Record 4200 
    npm run eval:mcp
    ```
 
-It sends each request in `mcp/eval/tasks.json` to the model with both description sets, 3 times each, and scores the first tool call: the right tool, and the right values for the arguments that matter. It prints a table and saves every call to `mcp/eval/runs/`.
+It sends each request in `mcp/eval/tasks.json` to the model with both description sets, 5 times each at temperature 0.7, and scores the first tool call: the right tool, and the right values for the arguments that matter. Checking leaderboard IDs first (`list_leaderboards`) counts as right for any leaderboard task, in both sets. It prints a table, the misses with how often each happened, and saves every call to `mcp/eval/runs/`.
 
 | Setting | Default |
 | --- | --- |
 | `EVAL_MODEL` | `openai/gpt-oss-20b` |
-| `EVAL_RUNS` | `3` |
+| `EVAL_RUNS` | `5` |
+| `EVAL_TEMPERATURE` | `0.7` |
 | `EVAL_BASE_URL` | `https://api.groq.com/openai/v1` (any OpenAI-compatible endpoint) |
 
 To serve the short descriptions from the server itself, set `ARENA_MCP_DESCRIPTIONS=terse`.

@@ -4,10 +4,11 @@ import type { ApiRequest, ApiResponse } from '../sandbox/server.ts'
 
 // The Arena tools an AI agent can call. Each tool maps to one Arena API operation in openapi/arena.json.
 //
-// Every tool has two descriptions:
-// - terse: the operation summary from the spec. This is what an auto-generated MCP server ships.
+// Every tool comes in two description sets:
+// - terse: the operation summary from the spec and bare inputs with no hints. This is what a server
+//   auto-generated from openapi/arena.json ships, since the spec's parameters have no descriptions.
 // - documented: written for the agent, the way you'd write API docs for a developer: when to use it,
-//   what it returns, the ID formats, which key it needs, and what not to use it for.
+//   what it returns, the ID formats, which key it needs, what not to use it for, and a hint per input.
 // npm run eval:mcp measures how often an agent picks the right tool with each set.
 
 export type DescriptionSet = 'terse' | 'documented'
@@ -204,6 +205,12 @@ export const TOOLS: ToolDef[] = [
   },
 ]
 
+/** The inputs for a description set. Terse drops every input hint and keeps the rules (types, limits, enums). */
+export function inputFor(tool: ToolDef, set: DescriptionSet): Shape {
+  if (set === 'documented') return tool.input
+  return Object.fromEntries(Object.entries(tool.input).map(([name, schema]) => [name, schema.meta({ description: undefined })]))
+}
+
 /** Registers every Arena tool on an MCP server. The key for each call comes from getKey, not from the agent. */
 export function registerArenaTools(server: McpServer, call: ArenaCall, getKey: (authToken: string | undefined) => string, set: DescriptionSet = 'documented'): void {
   for (const tool of TOOLS) {
@@ -212,7 +219,7 @@ export function registerArenaTools(server: McpServer, call: ArenaCall, getKey: (
       {
         title: tool.title,
         description: set === 'documented' ? tool.documented : tool.terse,
-        inputSchema: tool.input,
+        inputSchema: inputFor(tool, set),
         annotations: { readOnlyHint: tool.readOnly, destructiveHint: tool.destructive, openWorldHint: false },
       },
       async (args: Record<string, unknown>, extra: { authInfo?: { token: string } }) => {
