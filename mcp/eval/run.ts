@@ -1,0 +1,127 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { z } from 'zod'
+import { TOOLS } from '../tools.ts'
+import type { DescriptionSet } from '../tools.ts'
+
+// Does a better tool description make an agent pick the right tool?
+//
+// For each task in tasks.json, the model sees the Arena tools and the user's request, and must call one tool.
+// We run every task with both description sets (terse = spec summary, documented = written for agents)
+// and score the first tool call: right tool, and right values for the arguments that matter.
+//
+// Needs GROQ_API_KEY (free plan) or any OpenAI-compatible endpoint:
+//   EVAL_BASE_URL (default https://api.groq.com/openai/v1), EVAL_MODEL (default openai/gpt-oss-20b), EVAL_RUNS (default 3).
+
+type Expect = { tool: string; args: Record<string, unknown> }
+type Task = { id: string; ask: string; expect: Expect; also?: Expect[] }
+type Call = { tool: string | null; args: Record<string, unknown> }
+type Row = { task: string; set: DescriptionSet; run: number; called: Call; toolRight: boolean; argsRight: boolean }
+
+const tasks: Task[] = JSON.parse(readFileSync(new URL('./tasks.json', import.meta.url), 'utf8')).tasks
+const settings = {
+  key: process.env.GROQ_API_KEY?.trim() ?? '',
+  url: process.env.EVAL_BASE_URL?.trim() || 'https://api.groq.com/openai/v1',
+  model: process.env.EVAL_MODEL?.trim() || 'openai/gpt-oss-20b',
+  runs: Number(process.env.EVAL_RUNS ?? 3),
+}
+
+const SYSTEM =
+  'You are an assistant connected to the Arena game API through tools. Call exactly one tool: the best first step for the request. ' +
+  'If you need an ID you do not have, call the tool that finds it first.'
+
+function toolsFor(set: DescriptionSet) {
+  return TOOLS.map((t) => {
+    const { $schema, ...parameters } = z.toJSONSchema(z.object(t.input)) as Record<string, unknown>
+    return { type: 'function', function: { name: t.name, description: set === 'documented' ? t.documented : t.terse, parameters } }
+  })
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function ask(task: Task, set: DescriptionSet): Promise<Call> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await fetch(`${settings.url}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${settings.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: settings.model,
+        temperature: 0,
+        tool_choice: 'required',
+        tools: toolsFor(set),
+        messages: [
+          { role: 'system', content: SYSTEM },
+          { role: 'user', content: task.ask },
+        ],
+      }),
+    })
+    if (res.status === 429 || res.status >= 500) {
+      const wait = Number(res.headers.get('retry-after') ?? 0) * 1000 || 2000 * (attempt + 1)
+      await sleep(wait)
+      continue
+    }
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
+    const data = (await res.json()) as { choices: { message: { tool_calls?: { function: { name: string; arguments: string } }[] } }[] }
+    const call = data.choices[0]?.message?.tool_calls?.[0]
+    if (!call) return { tool: null, args: {} }
+    let args: Record<string, unknown> = {}
+    try {
+      args = JSON.parse(call.function.arguments || '{}')
+    } catch {
+      // Unparseable arguments count as wrong arguments.
+    }
+    return { tool: call.function.name, args }
+  }
+  throw new Error('The model stayed busy after 5 tries. Wait a minute and run again.')
+}
+
+const same = (a: unknown, b: unknown) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
+
+export function score(task: Task, called: Call): { toolRight: boolean; argsRight: boolean } {
+  const options = [task.expect, ...(task.also ?? [])]
+  const hit = options.find((o) => o.tool === called.tool)
+  if (!hit) return { toolRight: false, argsRight: false }
+  return { toolRight: true, argsRight: Object.entries(hit.args).every(([k, v]) => same(called.args[k], v)) }
+}
+
+async function main() {
+  if (!settings.key) {
+    console.error('Set GROQ_API_KEY (free at console.groq.com) in .env.local, then run npm run eval:mcp again.')
+    process.exit(1)
+  }
+  const rows: Row[] = []
+  for (let run = 1; run <= settings.runs; run++) {
+    for (const task of tasks) {
+      for (const set of ['terse', 'documented'] as DescriptionSet[]) {
+        const called = await ask(task, set)
+        rows.push({ task: task.id, set, run, called, ...score(task, called) })
+        process.stdout.write('.')
+        await sleep(400) // stay inside free-plan request limits
+      }
+    }
+  }
+  console.log('\n')
+
+  const summary = (['terse', 'documented'] as DescriptionSet[]).map((set) => {
+    const mine = rows.filter((r) => r.set === set)
+    const pct = (n: number) => Math.round((1000 * n) / mine.length) / 10
+    return {
+      set,
+      calls: mine.length,
+      rightTool: pct(mine.filter((r) => r.toolRight).length),
+      rightToolAndArgs: pct(mine.filter((r) => r.toolRight && r.argsRight).length),
+    }
+  })
+  console.table(summary)
+  for (const set of ['terse', 'documented'] as DescriptionSet[]) {
+    const misses = rows.filter((r) => r.set === set && !(r.toolRight && r.argsRight))
+    if (misses.length) console.log(`${set} misses:`, misses.map((m) => `${m.task}→${m.called.tool ?? 'none'}`).join(', '))
+  }
+
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
+  mkdirSync(new URL('./runs/', import.meta.url), { recursive: true })
+  const file = new URL(`./runs/${stamp}.json`, import.meta.url)
+  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, summary, rows }, null, 2) + '\n')
+  console.log(`Saved ${file.pathname}`)
+}
+
+if (import.meta.main) await main()

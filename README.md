@@ -59,6 +59,10 @@ The contract test checks that the sandbox implements every operation in the spec
 
 Sandbox test credentials: keys `sk_test_*` (all operations) and `pk_test_*` (list leaderboards, entries, list achievements); payment tokens `tok_test_success` and `tok_test_declined`.
 
+## MCP server for AI agents
+
+`mcp/` exposes the Arena sandbox to AI agents over [MCP](https://modelcontextprotocol.io): leaderboards, players, scores, inventory and refunds as ten tools. The key is checked before any tool runs and never passed by the agent, and `npm run eval:mcp` measures whether better tool descriptions help an agent pick the right tool. See [mcp/README.md](mcp/README.md).
+
 ## Docs CLI (`arena-docs`)
 
 A small TypeScript CLI for the [Arena docs site](https://github.com/sabuj000/arena-docs). It has no runtime dependencies: Node 22 runs the TypeScript directly.

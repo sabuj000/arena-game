@@ -15,12 +15,17 @@
     "check:console-drift": "node scripts/console-drift.mjs",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts cli/test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "arena-docs": "node --experimental-strip-types --disable-warning=ExperimentalWarning cli/src/index.ts"
+    "arena-docs": "node --experimental-strip-types --disable-warning=ExperimentalWarning cli/src/index.ts",
+    "mcp:http": "node --experimental-strip-types --disable-warning=ExperimentalWarning mcp/http.ts",
+    "mcp:stdio": "node --experimental-strip-types --disable-warning=ExperimentalWarning mcp/stdio.ts",
+    "eval:mcp": "node --env-file-if-exists=.env.local --experimental-strip-types --disable-warning=ExperimentalWarning mcp/eval/run.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "next": "16.4.6",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

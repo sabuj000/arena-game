@@ -1,0 +1,181 @@
+{
+  "about": "Requests a user might give an AI agent connected to the Arena MCP server. expect = the first tool a careful agent should call, and the arguments that must be right. Arguments not listed are not scored. also = other first steps that are just as correct (for example, checking leaderboard IDs before using one).",
+  "tasks": [
+    {
+      "id": "t01",
+      "ask": "Who is winning the weekly leaderboard right now?",
+      "expect": {
+        "tool": "get_leaderboard_top",
+        "args": {
+          "leaderboard_id": "weekly"
+        }
+      }
+    },
+    {
+      "id": "t02",
+      "ask": "Show me the top 5 on the Memory weekly board.",
+      "expect": {
+        "tool": "get_leaderboard_top",
+        "args": {
+          "leaderboard_id": "memory_weekly",
+          "limit": 5
+        }
+      },
+      "also": [
+        {
+          "tool": "list_leaderboards",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "id": "t03",
+      "ask": "What rank is plr_1002 on the lifetime leaderboard?",
+      "expect": {
+        "tool": "get_player_rank",
+        "args": {
+          "leaderboard_id": "lifetime",
+          "player_id": "plr_1002"
+        }
+      }
+    },
+    {
+      "id": "t04",
+      "ask": "How is NovaKnight doing on the weekly leaderboard?",
+      "expect": {
+        "tool": "find_player_by_name",
+        "args": {
+          "display_name": "NovaKnight"
+        }
+      }
+    },
+    {
+      "id": "t05",
+      "ask": "Which leaderboards does the game have?",
+      "expect": {
+        "tool": "list_leaderboards",
+        "args": {}
+      }
+    },
+    {
+      "id": "t06",
+      "ask": "What's the player ID for PixelFox?",
+      "expect": {
+        "tool": "find_player_by_name",
+        "args": {
+          "display_name": "PixelFox"
+        }
+      }
+    },
+    {
+      "id": "t07",
+      "ask": "Is player plr_1004 suspended?",
+      "expect": {
+        "tool": "get_player",
+        "args": {
+          "player_id": "plr_1004"
+        }
+      }
+    },
+    {
+      "id": "t08",
+      "ask": "Register a new player called Zephyr_9.",
+      "expect": {
+        "tool": "create_player",
+        "args": {
+          "display_name": "Zephyr_9"
+        }
+      }
+    },
+    {
+      "id": "t09",
+      "ask": "Record a score of 4200 for plr_1004 on the weekly board.",
+      "expect": {
+        "tool": "submit_score",
+        "args": {
+          "leaderboard_id": "weekly",
+          "player_id": "plr_1004",
+          "score": 4200
+        }
+      }
+    },
+    {
+      "id": "t10",
+      "ask": "What items does plr_1006 own?",
+      "expect": {
+        "tool": "get_player_inventory",
+        "args": {
+          "player_id": "plr_1006"
+        }
+      }
+    },
+    {
+      "id": "t11",
+      "ask": "What has plr_1006 paid for?",
+      "expect": {
+        "tool": "list_purchases",
+        "args": {
+          "player_id": "plr_1006"
+        }
+      }
+    },
+    {
+      "id": "t12",
+      "ask": "plr_1004 wants their money back for the season pass they bought yesterday.",
+      "expect": {
+        "tool": "list_purchases",
+        "args": {
+          "player_id": "plr_1004"
+        }
+      }
+    },
+    {
+      "id": "t13",
+      "ask": "Show me every purchase that failed.",
+      "expect": {
+        "tool": "list_purchases",
+        "args": {
+          "status": "failed"
+        }
+      }
+    },
+    {
+      "id": "t14",
+      "ask": "List all suspended players.",
+      "expect": {
+        "tool": "find_player_by_name",
+        "args": {
+          "status": "suspended"
+        }
+      }
+    },
+    {
+      "id": "t15",
+      "ask": "Refund purchase pur_1042, the customer asked for it.",
+      "expect": {
+        "tool": "refund_purchase",
+        "args": {
+          "purchase_id": "pur_1042",
+          "reason": "customer_request"
+        }
+      }
+    },
+    {
+      "id": "t16",
+      "ask": "Where does plr_1008 stand in Connect Four this week?",
+      "expect": {
+        "tool": "get_player_rank",
+        "args": {
+          "player_id": "plr_1008",
+          "leaderboard_id": "connect4_weekly"
+        }
+      },
+      "also": [
+        {
+          "tool": "list_leaderboards",
+          "args": {}
+        }
+      ]
+    }
+  ]
+}
