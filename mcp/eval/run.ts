@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { TOOLS } from '../tools.ts'
@@ -124,4 +125,4 @@ async function main() {
   console.log(`Saved ${file.pathname}`)
 }
 
-if (import.meta.main) await main()
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
