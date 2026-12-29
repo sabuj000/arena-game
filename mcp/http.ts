@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -55,7 +56,7 @@ export function startHttpServer(options: HttpOptions = {}): Promise<Server> {
   return new Promise((resolve) => server.listen(port, host, () => resolve(server)))
 }
 
-if (import.meta.main) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 8787)
   const descriptions = process.env.ARENA_MCP_DESCRIPTIONS === 'terse' ? 'terse' : 'documented'
   startHttpServer({ port, descriptions }).then(() => {

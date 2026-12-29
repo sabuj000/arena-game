@@ -3,7 +3,7 @@
   "tasks": [
     {
       "id": "t01",
-      "ask": "Who is winning the weekly leaderboard right now?",
+      "ask": "Which player is ahead on the weekly board at the moment?",
       "expect": {
         "tool": "get_leaderboard_top",
         "args": {
@@ -30,7 +30,7 @@
     },
     {
       "id": "t03",
-      "ask": "What rank is plr_1002 on the lifetime leaderboard?",
+      "ask": "How high is plr_1002 placed on the lifetime board?",
       "expect": {
         "tool": "get_player_rank",
         "args": {
@@ -101,7 +101,7 @@
     },
     {
       "id": "t10",
-      "ask": "What items does plr_1006 own?",
+      "ask": "What's in plr_1006's bag right now?",
       "expect": {
         "tool": "get_player_inventory",
         "args": {
@@ -162,7 +162,7 @@
     },
     {
       "id": "t16",
-      "ask": "Where does plr_1008 stand in Connect Four this week?",
+      "ask": "What position is plr_1008 in for Connect Four this week?",
       "expect": {
         "tool": "get_player_rank",
         "args": {

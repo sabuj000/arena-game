@@ -8,6 +8,7 @@ import { TOOLS } from '../mcp/tools.ts'
 
 const tasks = JSON.parse(readFileSync(new URL('../mcp/eval/tasks.json', import.meta.url), 'utf8')).tasks as {
   id: string
+  ask: string
   expect: { tool: string; args: Record<string, unknown> }
   also?: { tool: string }[]
 }[]
@@ -33,4 +34,12 @@ test('scoring: right tool and args, wrong args, wrong tool, accepted alternative
   assert.deepEqual(score(task as never, { tool: 'get_leaderboard_top', args: { leaderboard_id: 'weekly', limit: 5 } }), { toolRight: true, argsRight: false })
   assert.deepEqual(score(task as never, { tool: 'get_player', args: {} }), { toolRight: false, argsRight: false })
   assert.deepEqual(score(task as never, { tool: 'list_leaderboards', args: {} }), { toolRight: true, argsRight: true })
+})
+
+test('no task copies an example phrase from a tool description, so the eval does not grade its own hints', () => {
+  // Multi-word example phrases only; a quoted sample name such as NovaKnight is fine to reuse.
+  const phrases = TOOLS.flatMap((t) => [...t.documented.matchAll(/"([^"]+)"/g)].map((m) => m[1].toLowerCase())).filter((p) => p.includes(' '))
+  for (const task of tasks) {
+    for (const phrase of phrases) assert.ok(!task.ask.toLowerCase().includes(phrase), `${task.id} contains "${phrase}"`)
+  }
 })

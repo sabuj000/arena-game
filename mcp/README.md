@@ -27,7 +27,7 @@ The key column is what the sandbox enforces. The spec lists `GET /leaderboards/{
 
 ## Run it
 
-Requires Node 22.18 or later, then `npm install`.
+Requires Node 22.9 or later, then `npm install`.
 
 **Over HTTP** (agents that connect by URL):
 
