@@ -45,25 +45,47 @@ function toolsFor(set: DescriptionSet) {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const MAX_WAIT_MS = 120_000 // longer than this means a daily limit, not a busy minute
 
 async function ask(task: Task, set: DescriptionSet): Promise<Call> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const res = await fetch(`${settings.url}/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${settings.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: settings.model,
-        temperature: settings.temperature,
-        tool_choice: 'required',
-        tools: toolsFor(set),
-        messages: [
-          { role: 'system', content: SYSTEM },
-          { role: 'user', content: task.ask },
-        ],
-      }),
-    })
+    let res: Response
+    try {
+      res = await fetch(`${settings.url}/chat/completions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(60_000),
+        headers: { Authorization: `Bearer ${settings.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: settings.model,
+          temperature: settings.temperature,
+          tool_choice: 'required',
+          tools: toolsFor(set),
+          messages: [
+            { role: 'system', content: SYSTEM },
+            { role: 'user', content: task.ask },
+          ],
+        }),
+      })
+    } catch (error) {
+      // A timeout or a dropped connection (ECONNRESET, DNS hiccup) is worth another try.
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.message === 'fetch failed')) {
+        const why = error.name === 'TimeoutError' ? 'no answer in 60 s' : `connection dropped (${(error.cause as { code?: string } | undefined)?.code ?? 'network error'})`
+        process.stdout.write(`\n  ${why}, trying again in ${5 * (attempt + 1)} s `)
+        await sleep(5000 * (attempt + 1))
+        continue
+      }
+      throw error
+    }
     if (res.status === 429 || res.status >= 500) {
-      const wait = Number(res.headers.get('retry-after') ?? 0) * 1000 || 2000 * (attempt + 1)
+      const asked = Number(res.headers.get('retry-after') ?? 0)
+      const wait = asked * 1000 || 5000 * (attempt + 1)
+      if (wait > MAX_WAIT_MS) {
+        throw new Error(
+          `Groq asks to wait ${Math.round(wait / 1000)} s (${res.status}), so a free-plan limit for ${settings.model} is used up for now. ` +
+            'Try again later, or run with another model, for example EVAL_MODEL=openai/gpt-oss-120b npm run eval:mcp',
+        )
+      }
+      process.stdout.write(`\n  ${res.status === 429 ? 'rate limit' : `server error ${res.status}`}, waiting ${Math.round(wait / 1000)} s `)
       await sleep(wait)
       continue
     }
@@ -108,7 +130,7 @@ async function main() {
       for (const set of ['terse', 'documented'] as DescriptionSet[]) {
         const called = await ask(task, set)
         rows.push({ task: task.id, set, run, called, ...score(task, called) })
-        process.stdout.write('.')
+        process.stdout.write(`\r${rows.length}/${tasks.length * 2 * settings.runs} calls `)
         await sleep(1500) // stay inside free-plan request limits
       }
     }
