@@ -67,8 +67,11 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
         }),
       })
     } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError') {
-        process.stdout.write('\n  no answer in 60 s, trying again ')
+      // A timeout or a dropped connection (ECONNRESET, DNS hiccup) is worth another try.
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.message === 'fetch failed')) {
+        const why = error.name === 'TimeoutError' ? 'no answer in 60 s' : `connection dropped (${(error.cause as { code?: string } | undefined)?.code ?? 'network error'})`
+        process.stdout.write(`\n  ${why}, trying again in ${5 * (attempt + 1)} s `)
+        await sleep(5000 * (attempt + 1))
         continue
       }
       throw error
