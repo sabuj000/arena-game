@@ -76,11 +76,14 @@ Then ask, for example: "Who is winning the weekly leaderboard?" or "Record 4200 
 
 It sends each request in `mcp/eval/tasks.json` to the model with both description sets, 5 times each at temperature 0.7, and scores the first tool call: the right tool, and the right values for the arguments that matter. Checking leaderboard IDs first (`list_leaderboards`) counts as right for any leaderboard task, in both sets. It prints a table, the misses with how often each happened, and saves every call to `mcp/eval/runs/`.
 
+Groq's free plan has a daily token limit per model, so a full run can take more than one sitting. If it stops with "a free-plan limit … is used up", run the same command later: it continues from the saved progress.
+
 | Setting | Default |
 | --- | --- |
 | `EVAL_MODEL` | `openai/gpt-oss-20b` |
 | `EVAL_RUNS` | `5` |
 | `EVAL_TEMPERATURE` | `0.7` |
+| `EVAL_REASONING_EFFORT` | `low` (gpt-oss models only; keeps each call small) |
 | `EVAL_BASE_URL` | `https://api.groq.com/openai/v1` (any OpenAI-compatible endpoint) |
 
 To serve the short descriptions from the server itself, set `ARENA_MCP_DESCRIPTIONS=terse`.

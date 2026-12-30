@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { inputFor, TOOLS } from '../tools.ts'
 import type { DescriptionSet } from '../tools.ts'
@@ -17,7 +17,8 @@ import type { DescriptionSet } from '../tools.ts'
 //
 // Needs GROQ_API_KEY (free plan) or any OpenAI-compatible endpoint:
 //   EVAL_BASE_URL (default https://api.groq.com/openai/v1), EVAL_MODEL (default openai/gpt-oss-20b),
-//   EVAL_RUNS (default 5), EVAL_TEMPERATURE (default 0.7).
+//   EVAL_RUNS (default 5), EVAL_TEMPERATURE (default 0.7),
+//   EVAL_REASONING_EFFORT (default low, sent only to gpt-oss models; keeps each call small for free-plan daily limits).
 
 type Expect = { tool: string; args: Record<string, unknown> }
 type Task = { id: string; ask: string; expect: Expect; also?: Expect[] }
@@ -31,6 +32,7 @@ const settings = {
   model: process.env.EVAL_MODEL?.trim() || 'openai/gpt-oss-20b',
   runs: Number(process.env.EVAL_RUNS ?? 5),
   temperature: Number(process.env.EVAL_TEMPERATURE ?? 0.7),
+  reasoningEffort: process.env.EVAL_REASONING_EFFORT?.trim() || 'low',
 }
 
 const SYSTEM =
@@ -46,6 +48,7 @@ function toolsFor(set: DescriptionSet) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const MAX_WAIT_MS = 120_000 // longer than this means a daily limit, not a busy minute
+let pace = 1500 // gap between calls; grows to whatever Groq asks for, so we stop hitting the limit on every call
 
 async function ask(task: Task, set: DescriptionSet): Promise<Call> {
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -58,6 +61,7 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
         body: JSON.stringify({
           model: settings.model,
           temperature: settings.temperature,
+          ...(settings.model.includes('gpt-oss') ? { reasoning_effort: settings.reasoningEffort } : {}),
           tool_choice: 'required',
           tools: toolsFor(set),
           messages: [
@@ -70,7 +74,7 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
       // A timeout or a dropped connection (ECONNRESET, DNS hiccup) is worth another try.
       if (error instanceof Error && (error.name === 'TimeoutError' || error.message === 'fetch failed')) {
         const why = error.name === 'TimeoutError' ? 'no answer in 60 s' : `connection dropped (${(error.cause as { code?: string } | undefined)?.code ?? 'network error'})`
-        process.stdout.write(`\n  ${why}, trying again in ${5 * (attempt + 1)} s `)
+        process.stdout.write(`  ${why}, trying again in ${5 * (attempt + 1)} s\n`)
         await sleep(5000 * (attempt + 1))
         continue
       }
@@ -82,10 +86,11 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
       if (wait > MAX_WAIT_MS) {
         throw new Error(
           `Groq asks to wait ${Math.round(wait / 1000)} s (${res.status}), so a free-plan limit for ${settings.model} is used up for now. ` +
-            'Try again later, or run with another model, for example EVAL_MODEL=openai/gpt-oss-120b npm run eval:mcp',
+            'Progress is saved: run the same command again later to continue from here.',
         )
       }
-      process.stdout.write(`\n  ${res.status === 429 ? 'rate limit' : `server error ${res.status}`}, waiting ${Math.round(wait / 1000)} s `)
+      process.stdout.write(`  ${res.status === 429 ? 'rate limit' : `server error ${res.status}`}, waiting ${Math.round(wait / 1000)} s\n`)
+      if (res.status === 429) pace = Math.max(pace, wait)
       await sleep(wait)
       continue
     }
@@ -124,14 +129,29 @@ async function main() {
     console.error('Set GROQ_API_KEY (free at console.groq.com) in .env.local, then run npm run eval:mcp again.')
     process.exit(1)
   }
-  const rows: Row[] = []
+  // Progress is saved after every call, so a run stopped by a free-plan limit continues where it left off.
+  mkdirSync(new URL('./runs/', import.meta.url), { recursive: true })
+  const progressFile = new URL('./runs/progress.json', import.meta.url)
+  const sameSettings = (p: { model: string; runs: number; temperature: number; reasoningEffort?: string }) =>
+    p.model === settings.model && p.runs === settings.runs && p.temperature === settings.temperature && p.reasoningEffort === settings.reasoningEffort
+  let rows: Row[] = []
+  if (existsSync(progressFile)) {
+    const saved = JSON.parse(readFileSync(progressFile, 'utf8'))
+    if (sameSettings(saved)) {
+      rows = saved.rows
+      console.log(`Continuing a saved run: ${rows.length} calls already done.`)
+    }
+  }
+  const total = tasks.length * 2 * settings.runs
   for (let run = 1; run <= settings.runs; run++) {
     for (const task of tasks) {
       for (const set of ['terse', 'documented'] as DescriptionSet[]) {
+        if (rows.some((r) => r.run === run && r.task === task.id && r.set === set)) continue
         const called = await ask(task, set)
         rows.push({ task: task.id, set, run, called, ...score(task, called) })
-        process.stdout.write(`\r${rows.length}/${tasks.length * 2 * settings.runs} calls `)
-        await sleep(1500) // stay inside free-plan request limits
+        writeFileSync(progressFile, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, reasoningEffort: settings.reasoningEffort, rows }) + '\n')
+        process.stdout.write(`\r${rows.length}/${total} calls `)
+        await sleep(pace)
       }
     }
   }
@@ -161,9 +181,9 @@ async function main() {
   }
 
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
-  mkdirSync(new URL('./runs/', import.meta.url), { recursive: true })
   const file = new URL(`./runs/${stamp}.json`, import.meta.url)
-  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, summary, rows }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, reasoningEffort: settings.reasoningEffort, summary, rows }, null, 2) + '\n')
+  rmSync(progressFile, { force: true })
   console.log(`Saved ${file.pathname}`)
 }
 
