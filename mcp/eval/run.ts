@@ -17,7 +17,8 @@ import type { DescriptionSet } from '../tools.ts'
 //
 // Needs GROQ_API_KEY (free plan) or any OpenAI-compatible endpoint:
 //   EVAL_BASE_URL (default https://api.groq.com/openai/v1), EVAL_MODEL (default openai/gpt-oss-20b),
-//   EVAL_RUNS (default 5), EVAL_TEMPERATURE (default 0.7).
+//   EVAL_RUNS (default 5), EVAL_TEMPERATURE (default 0.7),
+//   EVAL_REASONING_EFFORT (default low, sent only to gpt-oss models; keeps each call small for free-plan daily limits).
 
 type Expect = { tool: string; args: Record<string, unknown> }
 type Task = { id: string; ask: string; expect: Expect; also?: Expect[] }
@@ -31,6 +32,7 @@ const settings = {
   model: process.env.EVAL_MODEL?.trim() || 'openai/gpt-oss-20b',
   runs: Number(process.env.EVAL_RUNS ?? 5),
   temperature: Number(process.env.EVAL_TEMPERATURE ?? 0.7),
+  reasoningEffort: process.env.EVAL_REASONING_EFFORT?.trim() || 'low',
 }
 
 const SYSTEM =
@@ -59,6 +61,7 @@ async function ask(task: Task, set: DescriptionSet): Promise<Call> {
         body: JSON.stringify({
           model: settings.model,
           temperature: settings.temperature,
+          ...(settings.model.includes('gpt-oss') ? { reasoning_effort: settings.reasoningEffort } : {}),
           tool_choice: 'required',
           tools: toolsFor(set),
           messages: [
@@ -129,8 +132,8 @@ async function main() {
   // Progress is saved after every call, so a run stopped by a free-plan limit continues where it left off.
   mkdirSync(new URL('./runs/', import.meta.url), { recursive: true })
   const progressFile = new URL('./runs/progress.json', import.meta.url)
-  const sameSettings = (p: { model: string; runs: number; temperature: number }) =>
-    p.model === settings.model && p.runs === settings.runs && p.temperature === settings.temperature
+  const sameSettings = (p: { model: string; runs: number; temperature: number; reasoningEffort?: string }) =>
+    p.model === settings.model && p.runs === settings.runs && p.temperature === settings.temperature && p.reasoningEffort === settings.reasoningEffort
   let rows: Row[] = []
   if (existsSync(progressFile)) {
     const saved = JSON.parse(readFileSync(progressFile, 'utf8'))
@@ -146,7 +149,7 @@ async function main() {
         if (rows.some((r) => r.run === run && r.task === task.id && r.set === set)) continue
         const called = await ask(task, set)
         rows.push({ task: task.id, set, run, called, ...score(task, called) })
-        writeFileSync(progressFile, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, rows }) + '\n')
+        writeFileSync(progressFile, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, reasoningEffort: settings.reasoningEffort, rows }) + '\n')
         process.stdout.write(`\r${rows.length}/${total} calls `)
         await sleep(pace)
       }
@@ -179,7 +182,7 @@ async function main() {
 
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
   const file = new URL(`./runs/${stamp}.json`, import.meta.url)
-  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, summary, rows }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ model: settings.model, runs: settings.runs, temperature: settings.temperature, reasoningEffort: settings.reasoningEffort, summary, rows }, null, 2) + '\n')
   rmSync(progressFile, { force: true })
   console.log(`Saved ${file.pathname}`)
 }
