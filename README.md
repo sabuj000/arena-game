@@ -122,4 +122,4 @@ A tour of the code is in [cli/WALKTHROUGH.md](cli/WALKTHROUGH.md).
 
 ## See also
 
-[Realm RTS](https://github.com/sabuj000/realm-rts) is another game by the same author: an original real-time strategy game that runs in the browser, with 10 campaign levels, free play and save codes that carry a player's game between devices. [Play it here](https://sabuj000.github.io/realm-rts/). It is a separate project and doesn't use the Arena API.
+[Bannerwake](https://github.com/sabuj000/realm-rts) (first called Realm RTS) is another game by the same author: an original real-time strategy game that runs in the browser, with 10 campaign levels, free play and save codes that carry a player's game between devices. [Play it here](https://sabuj000.github.io/realm-rts/). It is a separate project and doesn't use the Arena API.
