@@ -119,3 +119,7 @@ A tour of the code is in [cli/WALKTHROUGH.md](cli/WALKTHROUGH.md).
 ## Browser console
 
 `node scripts/build-playground.mjs <dir>` turns the sandbox into plain JavaScript and lists the spec's operations, for a static page that sends requests to the sandbox. Re-run it after any sandbox or spec change. The page lives in sabuj000/Portfolio (`arena-api.html`).
+
+## See also
+
+[Realm RTS](https://github.com/sabuj000/realm-rts) is another game by the same author: an original real-time strategy game that runs in the browser, with 10 campaign levels, free play and save codes that carry a player's game between devices. [Play it here](https://sabuj000.github.io/realm-rts/). It is a separate project and doesn't use the Arena API.
